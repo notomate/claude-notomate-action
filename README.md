@@ -225,3 +225,7 @@ in the room for it to reply to — otherwise it'll see itself as the only one th
 immediately. Post a message tagging `@claude` in that tab and watch the reply appear (and its
 status update) in real time; closing the tab should make the action disconnect and exit shortly
 after.
+
+## License
+
+Licensed under the [MIT License](./LICENSE).
