@@ -91,34 +91,48 @@ export function readEventPayload(): EventPayload {
 // rather than literal text (see
 // web/src/components/commentsidebar/commentMarkdown.ts's mentionToken()) --
 // picking "@claude" from the mention autocomplete produces this token, not
-// the literal string "@claude".
-const MENTION_TOKEN_RE = /@\[([^\]]+)\]\(([\w-]+)\)/g;
+// the literal string "@claude". Brackets and backslashes in the name are
+// backslash-escaped; older comments have balanced [brackets] unescaped.
+const MENTION_TOKEN_RE = /@\[((?:\\.|\[[^\[\]\\]*\]|[^\]\\])+)\]\(([\w-]+)\)/g;
+
+const unescapeLabel = (label: string) => label.replace(/\\([\\[\]])/g, "$1");
+
+/** Finds triggerPhrase in body, as a mention token or else as literal text. */
+function findTrigger(body: string, triggerPhrase: string): { start: number; end: number } | null {
+  const bareTrigger = triggerPhrase.replace(/^@/, "").toLowerCase();
+  for (const match of body.matchAll(MENTION_TOKEN_RE)) {
+    if (unescapeLabel(match[1]).trim().toLowerCase() === bareTrigger) {
+      return { start: match.index, end: match.index + match[0].length };
+    }
+  }
+
+  // Other members' mention tokens are blanked out, so their names can't match.
+  const text = body.replace(MENTION_TOKEN_RE, (token) => " ".repeat(token.length));
+  const phrase = triggerPhrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // The phrase must stand alone: not part of an email address ("a@claude.com")
+  // or a longer name ("@Claudette", "@claude-bot"). Only Latin letters and
+  // digits count, because Chinese and Japanese put no space around it.
+  const word = "[\\p{Script=Latin}\\p{N}_]";
+  const literal = new RegExp(`(?<!${word}|${word}[.+-])${phrase}(?!${word}|[.-]${word})`, "iu").exec(text);
+  return literal && { start: literal.index, end: literal.index + literal[0].length };
+}
 
 /**
  * Case-insensitively finds triggerPhrase in body -- either as a notomate
  * mention token whose display name matches the trigger phrase, or as
- * literal text -- and returns the trimmed text after it, or null if the
- * phrase isn't present or nothing follows it.
+ * literal text -- and returns the trimmed text after it. When no words follow
+ * it ("summarize this @claude"), returns the text before it instead. Returns
+ * null if the phrase isn't present or is all there is.
  */
 export function extractCommand(
   body: string,
   triggerPhrase: string,
 ): string | null {
-  const bareTrigger = triggerPhrase.replace(/^@/, "").toLowerCase();
+  const trigger = findTrigger(body, triggerPhrase);
+  if (!trigger) return null;
 
-  MENTION_TOKEN_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = MENTION_TOKEN_RE.exec(body)) !== null) {
-    if (match[1].trim().toLowerCase() === bareTrigger) {
-      const command = body.slice(match.index + match[0].length).trim();
-      return command.length > 0 ? command : null;
-    }
-  }
-
-  const idx = body.toLowerCase().indexOf(triggerPhrase.toLowerCase());
-  if (idx === -1) {
-    return null;
-  }
-  const command = body.slice(idx + triggerPhrase.length).trim();
-  return command.length > 0 ? command : null;
+  const before = body.slice(0, trigger.start).trim();
+  const after = body.slice(trigger.end).trim();
+  const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text);
+  return (!hasWords(after) && hasWords(before) ? before : after) || null;
 }

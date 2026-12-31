@@ -47,3 +47,34 @@ test("extractCommand returns null for a mention token with nothing following it"
   assert.equal(extractCommand("@[claude](019f84fd)", "@claude"), null);
   assert.equal(extractCommand("@[claude](019f84fd)   ", "@claude"), null);
 });
+
+test("extractCommand uses the text before the phrase when nothing follows it", () => {
+  assert.equal(extractCommand("幫我摘要這篇 @[claude](019f84fd)", "@claude"), "幫我摘要這篇");
+  assert.equal(extractCommand("summarize this, @claude!", "@claude"), "summarize this,");
+  assert.equal(extractCommand("@[Jane](2f6a) 的筆記幫我整理 @[claude](019f84fd)。", "@claude"), "@[Jane](2f6a) 的筆記幫我整理");
+});
+
+test("extractCommand ignores the phrase inside a longer word", () => {
+  for (const body of [
+    "mail a@claude.com please",
+    "@Claudette hi",
+    "@claude-bot do it",
+    "@claude_2 do it",
+    "@claude.ai is a site",
+  ]) {
+    assert.equal(extractCommand(body, "@claude"), null, body);
+  }
+  assert.equal(extractCommand("a@claude.com asked, @claude reply", "@claude"), "reply");
+});
+
+test("extractCommand finds the phrase next to Chinese text and punctuation", () => {
+  assert.equal(extractCommand("請@claude幫我摘要", "@claude"), "幫我摘要");
+  assert.equal(extractCommand("(@claude) list notes", "@claude"), ") list notes");
+  assert.equal(extractCommand("@claude. List notes", "@claude"), ". List notes");
+});
+
+test("extractCommand reads names with brackets, escaped or from older comments", () => {
+  assert.equal(extractCommand("@[Claude \\[AI\\]](019f84fd) hi", "@Claude [AI]"), "hi");
+  assert.equal(extractCommand("@[Claude [AI]](019f84fd) hi", "@Claude [AI]"), "hi");
+  assert.equal(extractCommand("@[Bob \\[@claude\\]](2f6a) hi", "@claude"), null);
+});

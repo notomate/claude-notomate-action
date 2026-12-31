@@ -6,7 +6,8 @@ a built-in, GitHub-Actions-compatible workflow engine.
 
 Whenever someone tags `@claude` in a notomate comment or channel message, this action:
 
-1. Extracts the text after `@claude` from the comment/message.
+1. Extracts the text after `@claude` from the comment/message, or the text before it when nothing
+   follows (`summarize this @claude`).
 2. Runs it through the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript),
    with the notomate REST API exposed as an in-process MCP server (notes, comments, channels and
    messages, views, stats, and workflow management/dispatch/runs/vars).
